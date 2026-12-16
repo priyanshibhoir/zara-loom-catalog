@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Owner Inventory &amp; Orders | Zara &amp; Loom Studio</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="/" class="brand">Zara<span>&amp;</span>Loom <small class="admin-badge">Owner Panel</small></a>
+      <div style="display:flex;gap:10px;">
+        <a href="/" class="btn btn-outline btn-sm">&larr; Back to Store</a>
+        <button type="button" id="logoutBtn" class="btn btn-sm btn-danger hidden" onclick="lockAdmin()">Lock</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container admin-container">
+    <!-- Passcode Login Gate -->
+    <div id="loginGate" class="card login-card">
+      <span class="badge">Store Owner Access</span>
+      <h2 style="margin-bottom:8px;">Inventory &amp; Order Manager</h2>
+      <p style="color:#57534e;font-size:0.9rem;margin-bottom:16px;">
+        Enter passcode to add products, toggle stock status, and manage customer orders.
+      </p>
+      <form onsubmit="unlockAdmin(event)">
+        <div class="form-group">
+          <label for="adminPassInput">Owner Passcode</label>
+          <input type="password" id="adminPassInput" placeholder="Enter passcode (demo: admin123)" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Unlock Store Admin</button>
+      </form>
+      <p id="loginErr" class="error-text hidden"></p>
+      <p style="margin-top:12px;font-size:0.84rem;color:#57534e;text-align:center;">
+        Demo Passcode: <code>admin123</code>
+      </p>
+    </div>
+
+    <!-- Admin Workspace -->
+    <div id="adminWorkspace" class="hidden">
+      <div class="admin-grid">
+        <!-- Add Product Form -->
+        <div class="card">
+          <h3 style="margin-bottom:12px;">+ Add New Product</h3>
+          <form id="addProductForm" onsubmit="createProduct(event)">
+            <div class="form-group">
+              <label for="prodName">Product Title *</label>
+              <input type="text" id="prodName" placeholder="e.g., Silk Embroidered Dupatta" required />
+            </div>
+            <div class="form-group">
+              <label for="prodCat">Category *</label>
+              <select id="prodCat" required>
+                <option value="Apparel">Apparel</option>
+                <option value="Jewelry">Jewelry</option>
+                <option value="Skincare">Skincare</option>
+                <option value="Accessories">Accessories</option>
+                <option value="Home Decor">Home Decor</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="prodPrice">Price (&#8377;) *</label>
+              <input type="number" id="prodPrice" min="1" placeholder="e.g., 1299" required />
+            </div>
+            <div class="form-group">
+              <label for="prodBadge">Tag Badge (Optional)</label>
+              <input type="text" id="prodBadge" placeholder="e.g., Bestseller, Limited" />
+            </div>
+            <div class="form-group">
+              <label for="prodDesc">Short Description *</label>
+              <textarea id="prodDesc" rows="2" placeholder="Material, dimensions, or key highlight..." required></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">Publish to Live Catalog</button>
+          </form>
+        </div>
+
+        <!-- Live Inventory Table -->
+        <div class="card table-card">
+          <div style="padding:16px 18px;border-bottom:1px solid #e7e5e4;display:flex;justify-content:space-between;align-items:center;">
+            <h3>Catalog Inventory</h3>
+            <button type="button" class="btn btn-sm btn-outline" onclick="refreshAll()">Refresh</button>
+          </div>
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th>Price</th>
+                  <th>Stock</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryTableBody">
+                <tr><td colspan="5" class="empty-cell">Loading inventory...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Incoming Customer Orders -->
+      <div class="card table-card">
+        <div style="padding:16px 18px;border-bottom:1px solid #e7e5e4;">
+          <h3>Customer Orders</h3>
+        </div>
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Order ID</th>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th>City</th>
+                <th>Items Ordered</th>
+                <th>Total</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="ordersTableBody">
+              <tr><td colspan="7" class="empty-cell">Loading orders...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let adminCode = sessionStorage.getItem("zl_admin_code") || "";
+
+    if (adminCode) {
+      verifyAndLoad(adminCode);
+    }
+
+    async function unlockAdmin(e) {
+      e.preventDefault();
+      const code = document.getElementById("adminPassInput").value.trim();
+      await verifyAndLoad(code);
+    }
+
+    function lockAdmin() {
+      sessionStorage.removeItem("zl_admin_code");
+      adminCode = "";
+      document.getElementById("adminWorkspace").classList.add("hidden");
+      document.getElementById("logoutBtn").classList.add("hidden");
+      document.getElementById("loginGate").classList.remove("hidden");
+    }
+
+    async function verifyAndLoad(code) {
+      const errEl = document.getElementById("loginErr");
+      try {
+        const res = await fetch("/api/admin/orders", {
+          headers: { "X-Admin-Code": code },
+        });
+        if (res.status === 401) {
+          errEl.textContent = "Wrong passcode. Use demo passcode: admin123";
+          errEl.classList.remove("hidden");
+          return;
+        }
+        adminCode = code;
+        sessionStorage.setItem("zl_admin_code", code);
+        errEl.classList.add("hidden");
+        document.getElementById("loginGate").classList.add("hidden");
+        document.getElementById("adminWorkspace").classList.remove("hidden");
+        document.getElementById("logoutBtn").classList.remove("hidden");
+
+        const orders = await res.json();
+        renderOrders(orders);
+        await loadInventory();
+      } catch (err) {
+        alert("Connection error: " + err.message);
+      }
+    }
+
+    async function refreshAll() {
+      if (adminCode) await verifyAndLoad(adminCode);
+    }
+
+    async function loadInventory() {
+      const res = await fetch("/api/products");
+      const products = await res.json();
+      const tbody = document.getElementById("inventoryTableBody");
+
+      if (!products.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No products in catalog.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = products
+        .map(
+          (p) =>
+            "<tr>" +
+            "<td><strong>" + escapeHtml(p.name) + "</strong></td>" +
+            "<td>" + escapeHtml(p.category) + "</td>" +
+            "<td>&#8377;" + p.price.toLocaleString("en-IN") + "</td>" +
+            "<td>" +
+            (p.in_stock === 1
+              ? '<span style="color:#16a34a;font-weight:700;">In Stock</span>'
+              : '<span style="color:#b91c1c;font-weight:700;">Out of Stock</span>') +
+            "</td>" +
+            '<td style="display:flex;gap:6px;">' +
+            '<button type="button" class="btn btn-sm btn-outline" onclick="toggleStock(' + p.id + ')">Toggle Stock</button>' +
+            '<button type="button" class="btn btn-sm btn-danger" onclick="removeProduct(' + p.id + ')">Delete</button>' +
+            "</td>" +
+            "</tr>"
+        )
+        .join("");
+    }
+
+    async function createProduct(e) {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById("prodName").value.trim(),
+        category: document.getElementById("prodCat").value,
+        price: parseInt(document.getElementById("prodPrice").value, 10),
+        badge: document.getElementById("prodBadge").value.trim(),
+        description: document.getElementById("prodDesc").value.trim(),
+      };
+
+      const res = await fetch("/api/admin/products", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Code": adminCode,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        document.getElementById("addProductForm").reset();
+        await loadInventory();
+      } else {
+        alert("Failed to add product.");
+      }
+    }
+
+    async function toggleStock(id) {
+      await fetch("/api/admin/products/" + id + "/toggle-stock", {
+        method: "PATCH",
+        headers: { "X-Admin-Code": adminCode },
+      });
+      await loadInventory();
+    }
+
+    async function removeProduct(id) {
+      await fetch("/api/admin/products/" + id, {
+        method: "DELETE",
+        headers: { "X-Admin-Code": adminCode },
+      });
+      await loadInventory();
+    }
+
+    function renderOrders(orders) {
+      const tbody = document.getElementById("ordersTableBody");
+      if (!orders.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="7" class="empty-cell">No customer orders yet. Place a test order from the store!</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = orders
+        .map(
+          (o) =>
+            "<tr>" +
+            "<td><strong>" + o.order_code + "</strong></td>" +
+            "<td>" + escapeHtml(o.customer_name) + "</td>" +
+            "<td>" + escapeHtml(o.phone) + "</td>" +
+            "<td>" + escapeHtml(o.city) + "</td>" +
+            "<td>" + escapeHtml(o.items_summary) + "</td>" +
+            "<td><strong>&#8377;" + o.total_amount.toLocaleString("en-IN") + "</strong></td>" +
+            "<td>" +
+            '<select onchange="changeOrderStatus(' + o.id + ', this.value)" style="padding:5px;width:auto;">' +
+            '<option value="New Order" ' + (o.status === "New Order" ? "selected" : "") + ">New Order</option>" +
+            '<option value="Dispatched" ' + (o.status === "Dispatched" ? "selected" : "") + ">Dispatched</option>" +
+            '<option value="Delivered" ' + (o.status === "Delivered" ? "selected" : "") + ">Delivered</option>" +
+            "</select>" +
+            "</td>" +
+            "</tr>"
+        )
+        .join("");
+    }
+
+    async function changeOrderStatus(id, status) {
+      await fetch("/api/admin/orders/" + id, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Admin-Code": adminCode,
+        },
+        body: JSON.stringify({ status }),
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+  </script>
+</body>
+</html>

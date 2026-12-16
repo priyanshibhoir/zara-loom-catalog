@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zara &amp; Loom Studio | Handcrafted Apparel, Jewelry &amp; Lifestyle</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="demo-banner">
+    Concept Demo Website &bull; Built for D2C Brands, Boutiques &amp; Instagram Sellers &bull;
+    <a href="/admin">Open Owner Inventory &amp; Orders Panel &rarr;</a>
+  </div>
+
+  <header class="navbar">
+    <div class="container nav-inner">
+      <a href="#" class="brand">Zara<span>&amp;</span>Loom</a>
+      <nav class="nav-links">
+        <a href="#catalog">Shop Catalog</a>
+        <a href="#cartPanel">Your Bag (<span id="navCartCount">0</span>)</a>
+        <a href="/admin" class="nav-admin-link">Owner Admin</a>
+      </nav>
+      <a href="#cartPanel" class="btn btn-primary btn-sm">View Bag (<span id="btnCartCount">0</span>)</a>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="container hero-inner">
+      <span class="badge">Direct-to-Customer Catalog &bull; Pan-India Shipping</span>
+      <h1>Handcrafted Everyday Luxury, Straight From Artisans</h1>
+      <p>
+        Browse our curated catalog, build your order bag in seconds, and checkout directly on
+        WhatsApp or place an instant cash-on-delivery inquiry.
+      </p>
+      <div class="hero-actions">
+        <a href="#catalog" class="btn btn-primary">Explore Collection</a>
+        <a href="/admin" class="btn btn-outline">Manage Products (Admin Demo)</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="catalog" class="section">
+    <div class="container store-layout">
+      <!-- Left: Filterable Product Catalog -->
+      <div>
+        <div class="catalog-header">
+          <h2>Curated Catalog</h2>
+          <div class="filter-pills" id="filterPills">
+            <button type="button" class="pill-btn active" onclick="filterCategory('All', this)">All</button>
+            <button type="button" class="pill-btn" onclick="filterCategory('Apparel', this)">Apparel</button>
+            <button type="button" class="pill-btn" onclick="filterCategory('Jewelry', this)">Jewelry</button>
+            <button type="button" class="pill-btn" onclick="filterCategory('Skincare', this)">Skincare</button>
+            <button type="button" class="pill-btn" onclick="filterCategory('Accessories', this)">Accessories</button>
+            <button type="button" class="pill-btn" onclick="filterCategory('Home Decor', this)">Home Decor</button>
+          </div>
+        </div>
+
+        <div id="productsGrid" class="products-grid">
+          <div class="card">Loading products...</div>
+        </div>
+      </div>
+
+      <!-- Right: Live Shopping Bag & Checkout -->
+      <aside id="cartPanel" class="card cart-sidebar">
+        <div class="cart-header">
+          <h3>Your Order Bag</h3>
+          <button type="button" class="btn btn-sm btn-outline" onclick="clearCart()">Clear</button>
+        </div>
+
+        <div id="cartItemsList" class="cart-items">
+          <p style="color:#57534e;font-size:0.9rem;">Your bag is empty. Add items from the catalog to start an order.</p>
+        </div>
+
+        <div class="cart-total-row">
+          <span>Total Amount</span>
+          <span id="cartTotal">&#8377;0</span>
+        </div>
+
+        <form id="checkoutForm" onsubmit="placeDirectOrder(event)">
+          <div class="form-group">
+            <label for="custName">Your Name *</label>
+            <input type="text" id="custName" placeholder="e.g., Ananya Verma" required />
+          </div>
+          <div class="form-group">
+            <label for="custPhone">WhatsApp / Phone *</label>
+            <input type="tel" id="custPhone" placeholder="e.g., +91 98765 43210" required />
+          </div>
+          <div class="form-group">
+            <label for="custCity">City &amp; Pincode *</label>
+            <input type="text" id="custCity" placeholder="e.g., Pune 411001" required />
+          </div>
+
+          <div class="checkout-actions">
+            <button type="submit" id="directOrderBtn" class="btn btn-primary btn-block" disabled>
+              Place Order (Save to Dashboard)
+            </button>
+            <button type="button" id="whatsappOrderBtn" class="btn btn-whatsapp btn-block" onclick="orderViaWhatsApp()" disabled>
+              Send Order via WhatsApp
+            </button>
+          </div>
+        </form>
+
+        <div id="orderConfirmation" class="confirmation-box hidden"></div>
+      </aside>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Zara &amp; Loom Studio</strong>
+        <p>Sample D2C Product Catalog with FastAPI + SQLite Inventory &amp; Orders Backend.</p>
+      </div>
+      <div>
+        <a href="/admin">Owner Admin Dashboard (Passcode: admin123) &rarr;</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    let allProducts = [];
+    let currentCategory = "All";
+    let cart = {}; // { productId: { id, name, price, qty } }
+
+    async function fetchProducts() {
+      try {
+        const res = await fetch("/api/products");
+        allProducts = await res.json();
+        renderProducts();
+      } catch (err) {
+        document.getElementById("productsGrid").innerHTML =
+          '<div class="card">Error loading products: ' + err.message + "</div>";
+      }
+    }
+
+    function filterCategory(category, btnEl) {
+      currentCategory = category;
+      document.querySelectorAll(".pill-btn").forEach((b) => b.classList.remove("active"));
+      if (btnEl) btnEl.classList.add("active");
+      renderProducts();
+    }
+
+    function renderProducts() {
+      const grid = document.getElementById("productsGrid");
+      const filtered =
+        currentCategory === "All"
+          ? allProducts
+          : allProducts.filter((p) => p.category.toLowerCase() === currentCategory.toLowerCase());
+
+      if (!filtered.length) {
+        grid.innerHTML = '<div class="card">No products found in this category.</div>';
+        return;
+      }
+
+      grid.innerHTML = filtered
+        .map((p) => {
+          const available = p.in_stock === 1;
+          const badgeHtml = !available
+            ? '<span class="tag-pill out-pill">Out of Stock</span>'
+            : p.badge
+            ? '<span class="tag-pill">' + escapeHtml(p.badge) + "</span>"
+            : "";
+
+          return (
+            '<article class="card product-card">' +
+            "<div>" +
+            '<div class="product-top">' +
+            '<span class="cat-label">' + escapeHtml(p.category) + "</span>" +
+            badgeHtml +
+            "</div>" +
+            "<h3>" + escapeHtml(p.name) + "</h3>" +
+            "<p>" + escapeHtml(p.description) + "</p>" +
+            "</div>" +
+            '<div class="product-footer">' +
+            '<span class="price">&#8377;' + p.price.toLocaleString("en-IN") + "</span>" +
+            '<button type="button" class="btn btn-sm btn-primary" ' +
+            (available ? 'onclick="addToCart(' + p.id + ')"' : "disabled") +
+            ">" +
+            (available ? "+ Add to Bag" : "Sold Out") +
+            "</button>" +
+            "</div>" +
+            "</article>"
+          );
+        })
+        .join("");
+    }
+
+    function addToCart(productId) {
+      const prod = allProducts.find((p) => p.id === productId);
+      if (!prod || prod.in_stock !== 1) return;
+
+      if (cart[productId]) {
+        cart[productId].qty += 1;
+      } else {
+        cart[productId] = { id: prod.id, name: prod.name, price: prod.price, qty: 1 };
+      }
+      renderCart();
+    }
+
+    function changeQty(productId, delta) {
+      if (!cart[productId]) return;
+      cart[productId].qty += delta;
+      if (cart[productId].qty <= 0) {
+        delete cart[productId];
+      }
+      renderCart();
+    }
+
+    function clearCart() {
+      cart = {};
+      renderCart();
+    }
+
+    function renderCart() {
+      const items = Object.values(cart);
+      const listEl = document.getElementById("cartItemsList");
+      const totalEl = document.getElementById("cartTotal");
+      const navCount = document.getElementById("navCartCount");
+      const btnCount = document.getElementById("btnCartCount");
+      const directBtn = document.getElementById("directOrderBtn");
+      const waBtn = document.getElementById("whatsappOrderBtn");
+
+      const totalQty = items.reduce((sum, item) => sum + item.qty, 0);
+      const totalPrice = items.reduce((sum, item) => sum + item.price * item.qty, 0);
+
+      navCount.textContent = totalQty;
+      btnCount.textContent = totalQty;
+      totalEl.textContent = "\u20B9" + totalPrice.toLocaleString("en-IN");
+
+      if (!items.length) {
+        listEl.innerHTML =
+          '<p style="color:#57534e;font-size:0.9rem;">Your bag is empty. Add items from the catalog to start an order.</p>';
+        directBtn.disabled = true;
+        waBtn.disabled = true;
+        return;
+      }
+
+      directBtn.disabled = false;
+      waBtn.disabled = false;
+
+      listEl.innerHTML = items
+        .map(
+          (item) =>
+            '<div class="cart-item">' +
+            "<div>" +
+            "<strong>" + escapeHtml(item.name) + "</strong><br/>" +
+            "<small>&#8377;" + item.price.toLocaleString("en-IN") + " each</small>" +
+            "</div>" +
+            '<div class="qty-controls">' +
+            '<button type="button" class="qty-btn" onclick="changeQty(' + item.id + ', -1)">-</button>' +
+            "<span>" + item.qty + "</span>" +
+            '<button type="button" class="qty-btn" onclick="changeQty(' + item.id + ', 1)">+</button>' +
+            "</div>" +
+            "</div>"
+        )
+        .join("");
+    }
+
+    function getOrderSummaryText() {
+      const items = Object.values(cart);
+      return items.map((i) => i.name + " x" + i.qty + " (\u20B9" + i.price * i.qty + ")").join(", ");
+    }
+
+    function orderViaWhatsApp() {
+      const items = Object.values(cart);
+      if (!items.length) return;
+      const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+      const name = document.getElementById("custName").value.trim() || "Customer";
+      const city = document.getElementById("custCity").value.trim() || "Not specified";
+
+      const msg =
+        "Hi Zara & Loom Studio! I want to order:\n" +
+        items.map((i) => "- " + i.name + " (Qty: " + i.qty + ") = Rs." + i.price * i.qty).join("\n") +
+        "\nTotal: Rs." + total +
+        "\nName: " + name +
+        "\nCity: " + city;
+
+      window.open("https://wa.me/910000000000?text=" + encodeURIComponent(msg), "_blank");
+    }
+
+    async function placeDirectOrder(e) {
+      e.preventDefault();
+      const items = Object.values(cart);
+      if (!items.length) return;
+
+      const btn = document.getElementById("directOrderBtn");
+      const box = document.getElementById("orderConfirmation");
+      btn.disabled = true;
+      btn.textContent = "Placing Order...";
+
+      const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+      const payload = {
+        customer_name: document.getElementById("custName").value.trim(),
+        phone: document.getElementById("custPhone").value.trim(),
+        city: document.getElementById("custCity").value.trim(),
+        items_summary: getOrderSummaryText(),
+        total_amount: total,
+      };
+
+      try {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert("Error: " + JSON.stringify(data));
+          return;
+        }
+
+        box.innerHTML =
+          "<strong>Order Placed! Reference ID: " + data.order_code + "</strong><br/>" +
+          "Thank you, <b>" + escapeHtml(payload.customer_name) + "</b>. Total: <b>&#8377;" +
+          total.toLocaleString("en-IN") + "</b>.<br/>" +
+          '<a href="/admin" style="font-weight:700;color:#9a3412;">View Order in Owner Admin Panel &rarr;</a>';
+        box.classList.remove("hidden");
+
+        cart = {};
+        renderCart();
+        document.getElementById("checkoutForm").reset();
+      } catch (err) {
+        alert("Order failed: " + err.message);
+      } finally {
+        btn.textContent = "Place Order (Save to Dashboard)";
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    fetchProducts();
+  </script>
+</body>
+</html>
